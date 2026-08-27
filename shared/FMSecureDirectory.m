@@ -49,11 +49,7 @@ static BOOL FMSyncDirectoryDescriptor(int descriptor, NSError **error) {
     return FMSecureDirectoryFail(error, 5, @"Unable to flush a directory.", errno);
 }
 
-static BOOL FMValidateDirectoryDescriptor(int descriptor,
-                                          uid_t expectedUID,
-                                          gid_t expectedGID,
-                                          NSString *description,
-                                          NSError **error) {
+static BOOL FMValidateDirectoryKind(int descriptor, NSError **error) {
     struct stat info = {0};
     if (fstat(descriptor, &info) != 0) {
         return FMSecureDirectoryFail(error, 3,
@@ -62,6 +58,22 @@ static BOOL FMValidateDirectoryDescriptor(int descriptor,
     if (!S_ISDIR(info.st_mode)) {
         return FMSecureDirectoryFail(error, 3,
                                      @"A secure path component is not a directory.", 0);
+    }
+    return YES;
+}
+
+static BOOL FMValidateDirectoryDescriptor(int descriptor,
+                                          uid_t expectedUID,
+                                          gid_t expectedGID,
+                                          NSString *description,
+                                          NSError **error) {
+    if (!FMValidateDirectoryKind(descriptor, error)) {
+        return NO;
+    }
+    struct stat info = {0};
+    if (fstat(descriptor, &info) != 0) {
+        return FMSecureDirectoryFail(error, 3,
+                                     @"Unable to inspect a secure directory.", errno);
     }
     if (info.st_uid != expectedUID || info.st_gid != expectedGID) {
         return FMSecureDirectoryFail(
@@ -84,6 +96,7 @@ static int FMOpenSecureDirectoryTree(NSString *anchorPath,
                                      gid_t expectedGID,
                                      mode_t creationMode,
                                      BOOL createMissing,
+                                     BOOL validateAnchorMetadata,
                                      NSError **error) {
     if (anchorPath.length == 0 || (creationMode & ~0777) != 0) {
         FMSecureDirectoryFail(error, 1, @"Secure directory arguments are invalid.", 0);
@@ -104,8 +117,11 @@ static int FMOpenSecureDirectoryTree(NSString *anchorPath,
                               @"Unable to open the secure directory anchor.", errno);
         return -1;
     }
-    if (!FMValidateDirectoryDescriptor(current, expectedUID, expectedGID,
-                                       @"The secure directory anchor", error)) {
+    BOOL anchorValid = validateAnchorMetadata
+        ? FMValidateDirectoryDescriptor(current, expectedUID, expectedGID,
+                                        @"The secure directory anchor", error)
+        : FMValidateDirectoryKind(current, error);
+    if (!anchorValid) {
         close(current);
         return -1;
     }
@@ -170,7 +186,8 @@ BOOL FMEnsureSecureDirectoryTree(NSString *anchorPath,
                                  mode_t creationMode,
                                  NSError **error) {
     int descriptor = FMOpenSecureDirectoryTree(anchorPath, components, expectedUID,
-                                                expectedGID, creationMode, YES, error);
+                                                expectedGID, creationMode, YES,
+                                                YES, error);
     if (descriptor < 0) {
         return NO;
     }
@@ -187,7 +204,7 @@ BOOL FMValidateSecureDirectoryTree(NSString *anchorPath,
                                    gid_t expectedGID,
                                    NSError **error) {
     int descriptor = FMOpenSecureDirectoryTree(anchorPath, components, expectedUID,
-                                                expectedGID, 0755, NO, error);
+                                                expectedGID, 0755, NO, YES, error);
     if (descriptor < 0) {
         return NO;
     }
@@ -198,19 +215,61 @@ BOOL FMValidateSecureDirectoryTree(NSString *anchorPath,
     return YES;
 }
 
-BOOL FMCreateSecureLeafDirectory(NSString *anchorPath,
-                                 NSArray<NSString *> *parentComponents,
-                                 NSString *leafComponent,
-                                 uid_t expectedUID,
-                                 gid_t expectedGID,
-                                 mode_t creationMode,
-                                 NSError **error) {
+BOOL FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
+    NSString *anchorPath,
+    NSArray<NSString *> *components,
+    uid_t expectedUID,
+    gid_t expectedGID,
+    mode_t creationMode,
+    NSError **error) {
+    int descriptor = FMOpenSecureDirectoryTree(
+        anchorPath, components, expectedUID, expectedGID, creationMode, YES,
+        NO, error);
+    if (descriptor < 0) {
+        return NO;
+    }
+    if (close(descriptor) != 0) {
+        return FMSecureDirectoryFail(error, 5,
+                                     @"Unable to close a secure directory.", errno);
+    }
+    return YES;
+}
+
+BOOL FMValidateSecureDirectoryTreeUnderPlatformAnchor(
+    NSString *anchorPath,
+    NSArray<NSString *> *components,
+    uid_t expectedUID,
+    gid_t expectedGID,
+    NSError **error) {
+    int descriptor = FMOpenSecureDirectoryTree(
+        anchorPath, components, expectedUID, expectedGID, 0755, NO, NO,
+        error);
+    if (descriptor < 0) {
+        return NO;
+    }
+    if (close(descriptor) != 0) {
+        return FMSecureDirectoryFail(error, 5,
+                                     @"Unable to close a secure directory.", errno);
+    }
+    return YES;
+}
+
+static BOOL FMCreateSecureLeafDirectoryWithAnchorPolicy(
+    NSString *anchorPath,
+    NSArray<NSString *> *parentComponents,
+    NSString *leafComponent,
+    uid_t expectedUID,
+    gid_t expectedGID,
+    mode_t creationMode,
+    BOOL validateAnchorMetadata,
+    NSError **error) {
     if (!FMIsSafeComponent(leafComponent)) {
         return FMSecureDirectoryFail(error, 1,
                                      @"The secure leaf component is invalid.", 0);
     }
-    int parent = FMOpenSecureDirectoryTree(anchorPath, parentComponents, expectedUID,
-                                           expectedGID, creationMode, YES, error);
+    int parent = FMOpenSecureDirectoryTree(
+        anchorPath, parentComponents, expectedUID, expectedGID, creationMode,
+        YES, validateAnchorMetadata, error);
     if (parent < 0) {
         return NO;
     }
@@ -254,4 +313,29 @@ BOOL FMCreateSecureLeafDirectory(NSString *anchorPath,
                                      @"Unable to close a new secure directory.", errno);
     }
     return success;
+}
+
+BOOL FMCreateSecureLeafDirectory(NSString *anchorPath,
+                                 NSArray<NSString *> *parentComponents,
+                                 NSString *leafComponent,
+                                 uid_t expectedUID,
+                                 gid_t expectedGID,
+                                 mode_t creationMode,
+                                 NSError **error) {
+    return FMCreateSecureLeafDirectoryWithAnchorPolicy(
+        anchorPath, parentComponents, leafComponent, expectedUID, expectedGID,
+        creationMode, YES, error);
+}
+
+BOOL FMCreateSecureLeafDirectoryUnderPlatformAnchor(
+    NSString *anchorPath,
+    NSArray<NSString *> *parentComponents,
+    NSString *leafComponent,
+    uid_t expectedUID,
+    gid_t expectedGID,
+    mode_t creationMode,
+    NSError **error) {
+    return FMCreateSecureLeafDirectoryWithAnchorPolicy(
+        anchorPath, parentComponents, leafComponent, expectedUID, expectedGID,
+        creationMode, NO, error);
 }

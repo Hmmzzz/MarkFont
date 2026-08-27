@@ -275,7 +275,7 @@ static BOOL FMLegacyWriteJournal(NSDictionary<NSString *, id> *journal,
 static NSString *FMLegacyPrepareAppProfilesRoot(NSString *systemBuild,
                                                 NSError **error) {
     // Anchor on the Application Support directory below the resolved mobile
-    // data root, and let FMEnsureSecureDirectoryTree create the tree below it.
+    // data root, and let the platform-anchor traversal create the tree below it.
     // Resolving the leaf directly (e.g. .../Application Support/com.hmmzzz.fontmanager)
     // would fail: that directory is created here, so realpath() would report
     // ENOENT before it ever comes into being.
@@ -288,7 +288,7 @@ static NSString *FMLegacyPrepareAppProfilesRoot(NSString *systemBuild,
                      ENOENT);
         return nil;
     }
-    if (!FMEnsureSecureDirectoryTree(
+    if (!FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
             applicationSupport,
             @[ @"com.hmmzzz.fontmanager", @"ProfileLibrary", systemBuild,
                @"profiles" ],
@@ -406,7 +406,7 @@ NSDictionary<NSString *, id> *FMCreateLegacyFontTakeoverPreflight(
 
     NSString *bootstrapRoot = FMLegacyPhysicalDirectory(jbroot(@"/"), error);
     if (bootstrapRoot == nil ||
-        !FMValidateSecureDirectoryTree(
+        !FMValidateSecureDirectoryTreeUnderPlatformAnchor(
             bootstrapRoot, @[ @"bindfs", @"System", @"Library" ], 0, 0,
             error)) {
         return nil;

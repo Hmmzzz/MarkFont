@@ -556,7 +556,7 @@ if [[ $(rg -o 'THEOS_PACKAGE_SCHEME="\$scheme"' \
    rg -q 'DEBUG=0|FINALPACKAGE=1' \
       "$font_manager_root/scripts/build-packages" || \
    ! rg -q '^DEBUG := 1$' "$font_manager_root/Config.mk" || \
-   ! rg -F -q "^0\\.3\\.7(-[1-9][0-9]*)?(\\+debug)?$" \
+   ! rg -F -q "^0\\.3\\.8(-[1-9][0-9]*)?(\\+debug)?$" \
       "$font_manager_root/scripts/verify-package"; then
   printf 'FAIL: normal dual-scheme builds are not pinned to debug metadata.\n' >&2
   exit 1
@@ -591,6 +591,30 @@ if ! rg -F -q 'TARGET := iphone:clang:latest:16.0' \
       "$font_manager_root/shared/FMDeviceAutoMount.m" || \
    rg -n 'rootfs\(' "$font_manager_root/shared"; then
   printf 'FAIL: iOS 16 rootless and RootHide no longer share the required path API boundary.\n' >&2
+  exit 1
+fi
+
+# RootHide or the OS owns external anchors such as the physical jbroot,
+# /var/lib, and App container roots. MarkFont may resolve and open those
+# anchors, but strict owner/mode validation starts at its fixed components
+# below them. This avoids turning platform-wide metadata policy into an App
+# installation gate while retaining no-follow traversal for managed paths.
+platform_anchor_call_count=$(rg -o \
+  'FM(Ensure|Validate)SecureDirectoryTreeUnderPlatformAnchor\(|FMCreateSecureLeafDirectoryUnderPlatformAnchor\(' \
+  "$font_manager_root/shared/FMDeviceMountEngine.m" \
+  "$font_manager_root/shared/FMDeviceSupplementalFontWorkspace.m" \
+  "$font_manager_root/shared/FMDeviceLegacyFontTakeover.m" \
+  "$font_manager_root/shared/FMDeviceAutoMount.m" \
+  "$font_manager_root/shared/FMDevicePackageLifecycle.m" \
+  "$font_manager_root/shared/FMDeviceStockSnapshot.m" \
+  "$font_manager_root/shared/FMDeviceProfileAdoption.m" | wc -l | tr -d ' ')
+if [[ "$platform_anchor_call_count" -ne 15 ]] || \
+   rg -n \
+      'FM(Ensure|Validate)SecureDirectoryTree\(|FMCreateSecureLeafDirectory\(' \
+      "$font_manager_root/shared" \
+      --glob '*.m' \
+      --glob '!FMSecureDirectory.m'; then
+  printf 'FAIL: an external platform anchor regained an owner/mode gate.\n' >&2
   exit 1
 fi
 
@@ -1258,5 +1282,5 @@ printf 'PASS: clean reinstall preserves unrelated entries in secure shared mount
 printf 'PASS: legacy Provider baselines migrate in place to the built-in backend contract\n'
 printf 'PASS: passwordless helper keeps preparation and mount activation explicit-root-only\n'
 printf 'PASS: built-in backend is non-setuid, fixed-command, and root-helper-only\n'
-printf 'PASS: Stock mirror preparation/activation remains fixed-path and root-helper-only\n'
+printf 'PASS: Stock mirror preparation/activation remains fixed-path, platform-anchor tolerant, and root-helper-only\n'
 printf 'PASS: low-level data core remains externally unreachable\n'

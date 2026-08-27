@@ -423,7 +423,7 @@ static BOOL FMPackageClaimEmptyInitialization(NSString *systemBuild,
         }
         return YES;
     }
-    if (!FMEnsureSecureDirectoryTree(
+    if (!FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
             varLibrary, @[ @"fontmanager" ], 0, 0, 0755, &claimError) ||
         !FMPackageEnsureMarker(
             FMOwnershipLogicalPath, @"packageOwned", systemBuild,

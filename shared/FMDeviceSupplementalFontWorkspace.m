@@ -321,7 +321,7 @@ FMEnsureDeviceSupplementalFontWorkspaceWithExistingLock(
         if (bootstrapRoot == nil ||
             !FMSupplementalRequireSecureDirectory(stockBuildRoot, error) ||
             !FMSupplementalRequireSecureDirectory(baselineBuildRoot, error) ||
-            !FMEnsureSecureDirectoryTree(
+            !FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
                 bootstrapRoot,
                 @[ @"bindfs", @"System", @"Library", @"PrivateFrameworks",
                    @"FontServices.framework" ],

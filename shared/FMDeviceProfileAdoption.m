@@ -82,8 +82,9 @@ NSDictionary<NSString *, id> *FMAdoptDeviceProfile(
 
     NSString *varLib = jbroot(@"/var/lib");
     NSError *directoryError = nil;
-    if (!FMEnsureSecureDirectoryTree(varLib, @[ @"fontmanager", @"profiles" ],
-                                     0, 0, 0755, &directoryError)) {
+    if (!FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
+            varLib, @[ @"fontmanager", @"profiles" ], 0, 0, 0755,
+            &directoryError)) {
         FMDeviceAdoptionFail(error, 4,
                              @"The privileged Profile root is unavailable.",
                              directoryError);

@@ -277,7 +277,7 @@ static BOOL FMAutoMountValidateWorkspace(BOOL usesSupplementalLayout,
     }
 
     NSError *directoryError = nil;
-    if (!FMValidateSecureDirectoryTree(
+    if (!FMValidateSecureDirectoryTreeUnderPlatformAnchor(
             bootstrapRoot,
             @[ @"bindfs", @"System", @"Library", @"Fonts" ],
             0, 0, &directoryError)) {
@@ -306,7 +306,7 @@ static BOOL FMAutoMountValidateWorkspace(BOOL usesSupplementalLayout,
     errno = 0;
     if (lstat(supplementalMirror.fileSystemRepresentation,
               &supplementalInfo) == 0) {
-        if (!FMValidateSecureDirectoryTree(
+        if (!FMValidateSecureDirectoryTreeUnderPlatformAnchor(
                 bootstrapRoot,
                 @[ @"bindfs", @"System", @"Library", @"PrivateFrameworks",
                    @"FontServices.framework", @"CorePrivate" ],

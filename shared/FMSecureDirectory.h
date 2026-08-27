@@ -24,6 +24,36 @@ BOOL FMEnsureSecureDirectoryTree(NSString *anchorPath,
                                  mode_t creationMode,
                                  NSError **error);
 
+// RootHide or the OS owns external platform anchors such as the physical
+// jbroot, /var/lib, and an App container's Application Support directory.
+// These variants still require the anchor to open as a physical directory
+// without following a symbolic link, but deliberately do not impose an owner
+// or mode policy on the anchor itself. Every component below it keeps the same
+// strict uid/gid and group/world-write checks as the APIs above.
+BOOL FMValidateSecureDirectoryTreeUnderPlatformAnchor(
+    NSString *anchorPath,
+    NSArray<NSString *> *components,
+    uid_t expectedUID,
+    gid_t expectedGID,
+    NSError **error);
+
+BOOL FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
+    NSString *anchorPath,
+    NSArray<NSString *> *components,
+    uid_t expectedUID,
+    gid_t expectedGID,
+    mode_t creationMode,
+    NSError **error);
+
+BOOL FMCreateSecureLeafDirectoryUnderPlatformAnchor(
+    NSString *anchorPath,
+    NSArray<NSString *> *parentComponents,
+    NSString *leafComponent,
+    uid_t expectedUID,
+    gid_t expectedGID,
+    mode_t creationMode,
+    NSError **error);
+
 // Ensures parentComponents as above, then creates a leaf that must not already
 // exist. This gives baseline publication an explicit no-overwrite boundary.
 BOOL FMCreateSecureLeafDirectory(NSString *anchorPath,

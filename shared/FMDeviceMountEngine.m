@@ -347,9 +347,7 @@ static NSDictionary<NSString *, id> *FMValidatedPreparationPreflight(
     NSString *varLibrary = FMPhysicalDirectoryPath(jbroot(@"/var/lib"), error);
     if (bootstrapRoot == nil || varLibrary == nil ||
         [bootstrapRoot isEqualToString:@"/"] ||
-        !FMRequireJBRootPathMapping(@"/var/lib", error) ||
-        !FMEnsureSecureDirectoryTree(bootstrapRoot, @[], 0, 0, 0755, error) ||
-        !FMEnsureSecureDirectoryTree(varLibrary, @[], 0, 0, 0755, error)) {
+        !FMRequireJBRootPathMapping(@"/var/lib", error)) {
         if (error != NULL && *error == nil) {
             FMDeviceMountEngineFail(error, 3,
                                     @"A preparation anchor is invalid.", nil);
@@ -420,9 +418,9 @@ static BOOL FMWriteBaseline(NSDictionary<NSString *, id> *identity,
             error, 6, @"The baseline anchor is invalid for the current jbroot.", nil);
     }
     NSString *stagingName = FMBaselineStagingName(systemBuild);
-    if (!FMCreateSecureLeafDirectory(varLibrary,
-                                     @[ @"fontmanager", @"baseline" ],
-                                     stagingName, 0, 0, 0755, error)) {
+    if (!FMCreateSecureLeafDirectoryUnderPlatformAnchor(
+            varLibrary, @[ @"fontmanager", @"baseline" ], stagingName,
+            0, 0, 0755, error)) {
         return NO;
     }
 
@@ -512,9 +510,9 @@ NSDictionary<NSString *, id> *FMPrepareDeviceStockMirror(
         [mountStorageParent stringByAppendingPathComponent:@"Fonts"];
     NSString *bootstrapRoot = FMPhysicalDirectoryPath(jbroot(@"/"), error);
     if (bootstrapRoot == nil || [bootstrapRoot isEqualToString:@"/"] ||
-        !FMEnsureSecureDirectoryTree(bootstrapRoot,
-                                     @[ @"bindfs", @"System", @"Library" ],
-                                     0, 0, 0755, error)) {
+        !FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
+            bootstrapRoot, @[ @"bindfs", @"System", @"Library" ],
+            0, 0, 0755, error)) {
         return nil;
     }
 
@@ -570,8 +568,9 @@ NSDictionary<NSString *, id> *FMPrepareDeviceStockMirror(
     NSString *stockSnapshotRoot = [stockSnapshotParent
         stringByAppendingPathComponent:confirmedSystemBuild];
     if (varLibrary == nil ||
-        !FMEnsureSecureDirectoryTree(varLibrary, @[ @"fontmanager", @"stock" ],
-                                     0, 0, 0755, error)) {
+        !FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
+            varLibrary, @[ @"fontmanager", @"stock" ], 0, 0, 0755,
+            error)) {
         return nil;
     }
     NSDictionary *snapshotManifest = FMBuildVerifiedStockMirror(
@@ -808,15 +807,15 @@ static NSDictionary<NSString *, id> *FMValidatedPreparedStockMountPreflight(
         [bootstrapRoot isEqualToString:@"/"] ||
         !FMPathIsWithinPhysicalRoot(resolvedMirror, bootstrapRoot) ||
         !FMRequireJBRootPathMapping(mirrorLogicalPath, error) ||
-        !FMValidateSecureDirectoryTree(
+        !FMValidateSecureDirectoryTreeUnderPlatformAnchor(
             bootstrapRoot,
             @[ @"bindfs", @"System", @"Library", @"Fonts" ],
             0, 0, error) ||
-        !FMValidateSecureDirectoryTree(
+        !FMValidateSecureDirectoryTreeUnderPlatformAnchor(
             varLibrary,
             @[ @"fontmanager", @"baseline", confirmedSystemBuild ],
             0, 0, error) ||
-        !FMValidateSecureDirectoryTree(
+        !FMValidateSecureDirectoryTreeUnderPlatformAnchor(
             varLibrary,
             @[ @"fontmanager", @"stock", confirmedSystemBuild ],
             0, 0, error)) {
@@ -960,8 +959,8 @@ static BOOL FMWriteInitialStockState(NSString *confirmedSystemBuild,
     }
     NSString *varLibrary = FMPhysicalDirectoryPath(jbroot(@"/var/lib"), error);
     if (varLibrary == nil ||
-        !FMValidateSecureDirectoryTree(varLibrary, @[ @"fontmanager" ],
-                                       0, 0, error)) {
+        !FMValidateSecureDirectoryTreeUnderPlatformAnchor(
+            varLibrary, @[ @"fontmanager" ], 0, 0, error)) {
         return NO;
     }
     NSString *statePath = jbroot(FMStateLogicalPath);

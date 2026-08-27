@@ -280,9 +280,10 @@ static NSDictionary<NSString *, id> *FMCaptureDeviceStockSnapshotLocked(
     NSString *stockRoot = FMMountResolvedStockFontsPath();
     BOOL sourceReady = FMStockSourceIsReadOnly(stockRoot, &operationError);
     NSString *varLibrary = jbroot(@"/var/lib").stringByResolvingSymlinksInPath;
-    BOOL parentReady = sourceReady && FMEnsureSecureDirectoryTree(
-        varLibrary, @[ @"fontmanager", @"stock" ], 0, 0, 0755,
-        &operationError);
+    BOOL parentReady = sourceReady &&
+        FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
+            varLibrary, @[ @"fontmanager", @"stock" ], 0, 0, 0755,
+            &operationError);
     NSDictionary *copiedManifest = parentReady
         ? FMBuildVerifiedStockMirror(
             stockRoot, context[@"snapshotStagingRoot"], &operationError)

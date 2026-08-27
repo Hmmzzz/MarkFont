@@ -81,6 +81,68 @@ int main(int argc, const char *argv[]) {
                          [outside stringByAppendingPathComponent:@"child"]],
                   @"symlink traversal wrote outside the requested tree");
 
+        NSString *platformAnchor =
+            [fixtureRoot stringByAppendingPathComponent:@"platform-anchor"];
+        FMRequire([files createDirectoryAtPath:platformAnchor
+                   withIntermediateDirectories:NO
+                                    attributes:nil
+                                         error:&error],
+                  @"create platform anchor");
+        FMRequire(chmod(platformAnchor.fileSystemRepresentation, 0777) == 0,
+                  @"set platform-owned anchor metadata");
+        error = nil;
+        FMRequire(!FMValidateSecureDirectoryTree(
+                       platformAnchor, @[], uid, gid, &error),
+                  @"strict traversal accepted platform anchor metadata");
+        error = nil;
+        uid_t differentUID = uid == 0 ? 501 : 0;
+        gid_t differentGID = gid == 0 ? 501 : 0;
+        FMRequire(FMValidateSecureDirectoryTreeUnderPlatformAnchor(
+                      platformAnchor, @[], differentUID, differentGID, &error),
+                  error.localizedDescription ?:
+                      @"platform anchor imposed an owner policy");
+        error = nil;
+        FMRequire(FMEnsureSecureDirectoryTreeUnderPlatformAnchor(
+                      platformAnchor, @[ @"bindfs", @"System", @"Library" ],
+                      uid, gid, 0755, &error),
+                  error.localizedDescription ?:
+                      @"create tree below platform-owned anchor");
+        FMRequire(FMValidateSecureDirectoryTreeUnderPlatformAnchor(
+                      platformAnchor, @[ @"bindfs", @"System", @"Library" ],
+                      uid, gid, &error),
+                  error.localizedDescription ?:
+                      @"validate tree below platform-owned anchor");
+        error = nil;
+        FMRequire(FMCreateSecureLeafDirectoryUnderPlatformAnchor(
+                      platformAnchor, @[ @"metadata" ], @"21D61",
+                      uid, gid, 0755, &error),
+                  error.localizedDescription ?:
+                      @"create leaf below platform-owned anchor");
+
+        NSString *platformWritable =
+            [platformAnchor stringByAppendingPathComponent:@"writable"];
+        FMRequire([files createDirectoryAtPath:platformWritable
+                   withIntermediateDirectories:NO
+                                    attributes:nil
+                                         error:&error],
+                  @"create unsafe platform child");
+        FMRequire(chmod(platformWritable.fileSystemRepresentation, 0777) == 0,
+                  @"set unsafe platform child mode");
+        error = nil;
+        FMRequire(!FMValidateSecureDirectoryTreeUnderPlatformAnchor(
+                       platformAnchor, @[ @"writable" ], uid, gid, &error),
+                  @"platform-anchor traversal accepted an unsafe child");
+
+        NSString *platformAnchorLink =
+            [fixtureRoot stringByAppendingPathComponent:@"platform-anchor-link"];
+        FMRequire(symlink("platform-anchor",
+                          platformAnchorLink.fileSystemRepresentation) == 0,
+                  @"create platform anchor symlink");
+        error = nil;
+        FMRequire(!FMValidateSecureDirectoryTreeUnderPlatformAnchor(
+                       platformAnchorLink, @[], uid, gid, &error),
+                  @"platform-anchor traversal followed an anchor symlink");
+
         NSString *writable = [fixtureRoot stringByAppendingPathComponent:@"writable"];
         FMRequire([files createDirectoryAtPath:writable
                    withIntermediateDirectories:NO
@@ -99,7 +161,7 @@ int main(int argc, const char *argv[]) {
                        fixtureRoot, @[ @"writable" ], uid, gid, &error),
                   @"read-only validation accepted an unsafe directory");
 
-        printf("PASS: secure directory traversal and no-overwrite boundaries\n");
+        printf("PASS: secure directory traversal, platform anchors, and no-overwrite boundaries\n");
     }
     return 0;
 }
